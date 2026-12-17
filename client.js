@@ -20,9 +20,21 @@ window.__ModuleLoader__.load({
   id: 'dsh-settings-arranger',
   factory(require) {
     const React = require('react');
-    const ReactDOM = require('react-dom');
     const P = require('@deepseek-ai/dsh-client-ui-primitives');
     const h = React.createElement;
+
+    // `createRoot` moved from 'react-dom' to 'react-dom/client' in React 19,
+    // and DSH 0.3.x ships React 19 (its react-dom row no longer exports
+    // createRoot — calling it threw and the async click handler swallowed the
+    // error, which presented as the new-group button doing nothing). Try the
+    // subpath first, fall back for older hosts that only expose the legacy
+    // mount point.
+    let createRoot;
+    try {
+      createRoot = require('react-dom/client').createRoot;
+    } catch (error) {
+      createRoot = require('react-dom').createRoot;
+    }
 
     const STORAGE_KEY = 'dsh.settings-arranger.v1';
     const MISC_LABEL = { zh: '其他', en: 'Other' };
@@ -223,7 +235,7 @@ window.__ModuleLoader__.load({
         const host = document.createElement('div');
         host.dataset.dsaModalHost = '1';
         document.body.appendChild(host);
-        ReactDOM.createRoot(host).render(h(ModalHost));
+        createRoot(host).render(h(ModalHost));
       },
       /** Ask for a text value. Resolves null on cancel. validate(): error string | null. */
       askText({ title, initial = '', placeholder = '', validate }) {
@@ -278,16 +290,20 @@ window.__ModuleLoader__.load({
         close(v || null);
       };
 
-      // The footer row needs explicit breathing room: P.Modal only spaces the
-      // nodes it is given when they carry their own margins, and an input that
-      // sits flush against the actions row reads as "buttons stuck to the box".
+      // 0.3.x's P.Modal renders the action row through its `footer` prop
+      // (right-aligned, 24px gutters, 8px gap) — passing buttons as loose
+      // children left them stacked under the body without spacing. The input
+      // opts into the modal's initial focus with data-modal-autofocus; React's
+      // autoFocus on a controlled P.Input no longer wins against the modal
+      // layer's own focus sweep.
       const body = st.kind === 'text'
         ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: '8px' } },
             h(P.Input, {
-              autoFocus: true, value, placeholder: st.placeholder,
+              value, placeholder: st.placeholder,
               'aria-label': st.title,
               onChange: e => { setValue(e.target.value); setError(null); },
               onKeyDown: e => { if (e.key === 'Enter') submit(); },
+              'data-modal-autofocus': st.kind === 'text' ? '' : undefined,
             }),
             error && h('div', {
               style: { color: 'var(--dsw-alias-state-error-primary, #d5393e)', fontSize: '12px', lineHeight: '18px' },
@@ -296,21 +312,22 @@ window.__ModuleLoader__.load({
             style: { color: 'var(--dsw-alias-label-secondary)', fontSize: '13px', lineHeight: '20px' },
           }, st.description);
 
+      const footer = h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px' } },
+        h(P.Button, { variant: 'ghost', onClick: dismiss }, t('cancel')),
+        h(P.Button, {
+          variant: 'primary',
+          onClick: submit,
+          style: st.kind === 'confirm' && st.danger
+            ? { background: 'var(--dsw-alias-state-error-primary, #d5393e)' } : undefined,
+        }, st.kind === 'confirm' ? (st.confirmLabel || (st.danger ? t('confirmDelete') : t('ok'))) : t('ok')));
       return h(P.Modal, {
         open: true,
         onClose: dismiss,
         title: st.title,
+        closeLabel: t('cancel'),
+        footer,
       },
-        body,
-        h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '20px' } },
-          h(P.Button, { variant: 'ghost', onClick: dismiss }, t('cancel')),
-          h(P.Button, {
-            variant: 'primary',
-            onClick: submit,
-            style: st.kind === 'confirm' && st.danger
-              ? { background: 'var(--dsw-alias-state-error-primary, #d5393e)' } : undefined,
-          }, st.kind === 'confirm' ? (st.confirmLabel || (st.danger ? t('confirmDelete') : t('ok'))) : t('ok')),
-        ));
+        body);
     }
 
     // ---- CSS ---------------------------------------------------------------
