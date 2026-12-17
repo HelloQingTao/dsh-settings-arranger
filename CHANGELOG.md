@@ -2,6 +2,22 @@
 
 本文件记录 dsh-settings-arranger 的对外发布内容，格式遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [0.1.9] - 2026-12-17
+
+### 修复
+
+- **删除分组恢复正常** — 在整理模式点两次「✕」即可删除分组的流程重新可用；此前第二次点击没有反应，确认框不弹出。
+- **新建分组弹窗在 DSH 0.3.x 恢复弹出** — 兼容 DSH 0.3.x 内置的 React 19：此前点「＋ 新建分组」和重命名弹窗没有反应。
+- **支持 DSH 0.3.x** — 版本兼容声明不再把 0.3.x 挡在门外，升级后插件可正常加载。
+
+### English
+
+### Fixed
+
+- **Group deletion works again** — the two-click "✕" delete flow in arrange mode is functional again; previously the second click did nothing and the confirmation never appeared.
+- **New-group dialog opens on DSH 0.3.x** — compatible with the React 19 bundled in DSH 0.3.x; previously "＋ New group" and the rename dialog did not respond.
+- **Supports DSH 0.3.x** — the version compatibility declaration no longer blocks 0.3.x, so the plugin loads normally after upgrading.
+
 ## [0.1.8] - 2026-11-08
 
 ### 修复
