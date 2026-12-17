@@ -489,6 +489,9 @@ window.__ModuleLoader__.load({
       _dragging: false,   // mute the nav observer while our own drag decorations change
       _dragEl: null,      // drag source, so a detached node can still be cleaned up
       _dropMark: null,    // {el, side} — the ONE element currently carrying the insertion marker
+      _armedGid: null,    // group whose delete ✕ is armed (two-step confirm)
+      _armedUntil: 0,     // ms epoch when the arm expires
+      _armedT: 0,         // pending disarm timer
       submenu: null, // {el, gid, onClose}
       /** Single read path for mutation handlers: always the freshest persisted
           copy, never a hand-built object missing newer top-level keys (order). */
@@ -532,6 +535,9 @@ window.__ModuleLoader__.load({
         try { row.el.focus({ preventScroll: true }); } catch { row.el.focus(); }
       },
       setEditing(v) {
+        clearTimeout(this._armedT);
+        this._armedGid = null;
+        this._armedUntil = 0;
         this.editing = v;
         this.closeSubmenu();
         this.ensureNav();
@@ -839,6 +845,28 @@ window.__ModuleLoader__.load({
         if (this.submenu) { this.submenu.onClose(); this.submenu = null; }
       },
 
+      /** Two-step delete arming lives HERE, not on the button: the ✕→✓ text
+       *  swap is a childList mutation our own nav observer sees, so the settle
+       *  pass it triggers rebuilds every head — a button-local armed flag died
+       *  with the replaced node and the second click merely re-armed forever
+       *  ("delete does nothing"). buildHeadEdit restores the armed glyph from
+       *  this state, so one arm survives any number of rebuilds. */
+      armDelete(gid) {
+        this._armedGid = gid;
+        this._armedUntil = Date.now() + 4000;
+        clearTimeout(this._armedT);
+        this._armedT = setTimeout(() => this.disarmDelete(), 4000);
+      },
+
+      disarmDelete() {
+        if (!this._armedGid) return;
+        this._armedGid = null;
+        this._armedUntil = 0;
+        // Reset through render(): the originally armed node may be detached
+        // by a settle-pass rebuild, so the reset must reach the LIVE button.
+        this.render();
+      },
+
       // -- edit mode head: caret + title + rename/delete --------------------
       buildHeadEdit(gid, label) {
         const head = document.createElement('div');
@@ -879,18 +907,31 @@ window.__ModuleLoader__.load({
         });
         // Delete with two-step inline confirmation (accident guard).
         const del = document.createElement('button');
-        del.className = 'dsa-group-btn'; del.textContent = '✕'; del.title = t('deleteGroupTitle');
-        let disarm = null;
+        del.className = 'dsa-group-btn';
+        const armed = this._armedGid === gid && Date.now() < (this._armedUntil || 0);
+        del.textContent = armed ? '✓' : '✕';
+        if (armed) {
+          del.dataset.armed = '1';
+          del.title = t('confirmDelete');
+          // Rebuild happened mid-arm (the swap's own settle pass): continue
+          // the countdown for the REMAINING lifetime on this new node.
+          clearTimeout(this._armedT);
+          this._armedT = setTimeout(() => this.disarmDelete(), Math.max(0, this._armedUntil - Date.now()));
+        } else {
+          del.title = t('deleteGroupTitle');
+        }
         del.addEventListener('click', e => {
           e.stopPropagation();
           if (del.dataset.armed !== '1') {
+            this.armDelete(gid);
             del.dataset.armed = '1';
             del.textContent = '✓';
             del.title = t('confirmDelete');
-            disarm = setTimeout(() => { del.dataset.armed = ''; del.textContent = '✕'; del.title = t('deleteGroupTitle'); }, 4000);
             return;
           }
-          clearTimeout(disarm);
+          clearTimeout(this._armedT);
+          this._armedGid = null;
+          this._armedUntil = 0;
           this.deleteGroup(gid);
         });
         actions.appendChild(rename); actions.appendChild(del);
